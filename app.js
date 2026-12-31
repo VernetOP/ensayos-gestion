@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var API = self.ENS_API, $ = function (i) { return document.getElementById(i); };
-  var T = '', D = null, SEC = 'inicio', DET = {}, FIL = '', SOLO = 0;
+  var T = '', D = null, SEC = 'inicio', DET = {}, HIS = {}, FIL = '', SOLO = 0;
   try { T = localStorage.getItem('ens_t') || ''; } catch (e) {}
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
@@ -58,9 +58,10 @@
   function resta(n) { return n > 1 ? 'quedan ' + n + ' días' : n === 1 ? 'queda 1 día' : n === 0 ? 'vence hoy' : 'venció hace ' + (-n) + (n === -1 ? ' día' : ' días'); }
   function chip(f) {
     if (f.recibido) return '<span class="est ok">Recibido ' + f2(f.recibido) + '</span>';
+    if (f.estado === 'NoConsta') return '<span class="est">No consta en la carpeta</span>';
     if (f.estado === 'Cerrado') return '<span class="est ok">Cerrado</span>';
     if (!f.vence) return '<span class="est">Sin asignar</span>';
-    var n = dias(f.vence); return '<span class="est ' + (n < 0 ? 'mal' : n <= 3 ? 'pron' : 'cur') + '">' + (f.estado === 'Devuelto' ? 'Devuelto · ' : '') + resta(n) + '</span>';
+    var n = dias(f.vence); return '<span class="est s-' + f.sem + '">' + (f.sem === 'rojo' ? 'A tu cargo · ' : 'En espera · ') + (f.estado === 'Devuelto' ? 'devuelto, ' : '') + resta(n) + '</span>';
   }
   function etiqueta(f) { return f.form + (f.puesto ? ' · ' + f.puesto : '') + (f.form === 'F-04' && f.ronda > 1 ? ' · ronda ' + f.ronda : ''); }
   function art(c) { return D.articulos.filter(function (a) { return a.codigo === c; })[0]; }
@@ -91,11 +92,11 @@
     enProc.forEach(function (a) { var p = a.forms.filter(function (f) { return f.puedeRecibir && f.mio; }).length; t.push(['a:' + a.codigo, a.codigo, p]); });
     t.push(['mensajes', 'Mensajes', nuevos]);
     D.numeros.forEach(function (n) { t.push(['n:' + n.vol + '.' + n.nro, nomNum(n)]); });
-    if (!t.some(function (x) { return x[0] === SEC; })) { if (!(SEC.indexOf('a:') === 0 && art(SEC.slice(2)))) SEC = 'inicio'; else t.splice(2, 0, [SEC, SEC.slice(2)]); }
-    $('tabs').innerHTML = t.map(function (x) { return '<button data-ir="' + esc(x[0]) + '"' + (SEC === x[0] ? ' class="on" aria-current="page"' : '') + '>' + esc(x[1]) + (x[2] ? '<span class="n">' + x[2] + '</span>' : '') + '</button>'; }).join('');
+    if (SEC.indexOf('h:') && !t.some(function (x) { return x[0] === SEC; })) { if (!(SEC.indexOf('a:') === 0 && art(SEC.slice(2)))) SEC = 'inicio'; else t.splice(2, 0, [SEC, SEC.slice(2)]); }
+    $('tabs').innerHTML = t.map(function (x) { return '<button data-ir="' + esc(x[0]) + '"' + (SEC === x[0] || (x[0] === 'control' && !SEC.indexOf('h:')) ? ' class="on" aria-current="page"' : '') + '>' + esc(x[1]) + (x[2] ? '<span class="n">' + x[2] + '</span>' : '') + '</button>'; }).join('');
     var on = document.querySelector('nav .on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
     var v = $('vista'), k = SEC.split(':');
-    if (k[0] === 'a') return pintarArt(k[1]);
+    if (k[0] === 'a') return pintarArt(k[1]); if (k[0] === 'h') return pintarHist(k[1]);
     v.innerHTML = k[0] === 'n' ? vNumero(k[1]) : { inicio: vInicio, eventos: vEventos, control: vControl, mensajes: vMensajes }[SEC]();
     if (SEC === 'mensajes') { var ids = D.mensajes.filter(function (m) { return m.nuevo; }).map(function (m) { return m.id; }); if (ids.length) marcar(ids); }
   }
@@ -132,6 +133,8 @@
     });
     h += '</tbody></table></div><div class="sec">Propuestos de la ESA.VP</div>';
     h += D.propuestos.length ? D.propuestos.map(function (p, i) { return '<div class="card fila"><div style="flex:1;min-width:200px"><b>' + esc(p.titulo) + '</b><div class="small muted">' + esc(p.autores.join(' · ') || 'Sin autor/a cargado') + '</div></div><button class="btn2" data-pasar="' + i + '"' + (p.autores.length ? '' : ' disabled') + '>Pasar a «Articulos»</button></div>'; }).join('') : '<div class="card muted">No hay propuestos.</div>';
+    var gr = {}; D.historial.forEach(function (x) { (gr[x.vol + '.' + x.nro] = gr[x.vol + '.' + x.nro] || []).push(x); });
+    h += '<div class="sec">Historial de la Revista</div><div class="card"><label for="his" style="margin-top:0">Ver todo el proceso de un artículo publicado</label><div class="fila"><select id="his" style="flex:1;min-width:220px"><option value="">Elige el artículo</option>' + Object.keys(gr).sort().reverse().map(function (g) { var p = g.split('.'); return '<optgroup label="' + esc(nomNum({ vol: p[0], nro: p[1] })) + '">' + gr[g].map(function (x) { return '<option value="' + esc(x.codigo) + '">' + esc((x.codArt || x.codigo) + ' · ' + x.titulo) + '</option>'; }).join('') + '</optgroup>'; }).join('') + '</select><button class="btn" data-his="1">Ver proceso</button></div></div>';
     return h;
   }
 
@@ -141,10 +144,11 @@
     v.innerHTML = vArt(a, DET[c]);
     if (!DET[c]) api({ a: 'articulo', c: c }).then(function (d) { DET[c] = d; if (SEC === 'a:' + c) v.innerHTML = vArt(a, d); }).catch(function (e) { if (T) err(e); });
   }
-  function vArt(a, d) {
-    var h = '<div class="card"><div class="fila"><span class="cod">' + esc(a.codigo) + (a.listo ? ' · Artículo ' + esc(a.codArt) : '') + '</span><span class="est cur">' + esc(a.etapa) + '</span></div><h2 style="margin-top:8px">' + esc(a.titulo) + '</h2><div class="small muted">' +
-      (a.vol ? 'Vol. ' + esc(a.vol) + ', Nro. ' + esc(a.nro) + '. ' : '') + 'Editor/a responsable: ' + esc(a.editorNombre || 'sin asignar') + '.' + (a.autores.length ? ' Autores: ' + esc(a.autores.join('; ')) + '.' : '') + (a.rec ? ' Recibido el ' + f2(a.rec) + '.' : '') + '</div>' +
-      '<div class="fila" style="margin-top:12px">' + (a.gestiona ? '<button class="btn" data-carpeta="' + esc(a.codigo) + '"' + (d && d.carpeta ? '' : ' disabled') + '>Abrir carpeta en Drive</button>' : '') + '<button class="btn2" data-escribir="' + esc(a.codigo) + '">Escribir mensaje</button></div>' + (d && a.gestiona && !d.carpeta ? '<div class="small muted" style="margin-top:8px">Todavía no se creó el expediente en Drive.</div>' : '') + '</div>';
+  function vArt(a, d, hist) {
+    var h = (hist ? '<button class="link" data-ir="control" style="margin-bottom:8px">Volver a Control</button>' : '') + '<div class="card"><div class="fila"><span class="cod">' + esc(a.codigo) + (a.listo ? ' · Artículo ' + esc(a.codArt) : '') + '</span><span class="est cur">' + esc(a.etapa) + '</span></div><h2 style="margin-top:8px">' + esc(a.titulo) + '</h2><div class="small muted">' +
+      (a.vol ? 'Vol. ' + esc(a.vol) + ', Nro. ' + esc(a.nro) + '. ' : '') + 'Editor/a responsable: ' + esc(a.editorNombre || 'sin asignar') + '.' + (a.autores.length ? ' Autores: ' + esc(a.autores.join('; ')) + '.' : '') + '</div>' + (a.rec ? '<div class="small" style="margin-top:6px">Recibido el <b>' + f2(a.rec) + '</b>' + (a.tope && !a.listo && !a.fuera ? ' · La evaluación debe estar completada, a más tardar, el <b>' + f2(a.tope) + '</b> (' + a.diasTope + ' días corridos, sin prórrogas)' : '') + '</div>' : '') +
+      '<div class="fila" style="margin-top:12px">' + (a.gestiona ? '<button class="btn" data-carpeta="' + esc(a.codigo) + '"' + (d && d.carpeta ? '' : ' disabled') + '>Abrir carpeta en Drive</button>' : '') + (hist ? (d.pdf ? '<button class="btn2" data-pdf="' + esc(a.codigo) + '">Abrir documento final</button>' : '') + (/^https:\/\//.test(a.doi) ? '<a class="small" target="_blank" rel="noopener" href="' + esc(a.doi) + '">Ver DOI</a>' : '') : '<button class="btn2" data-escribir="' + esc(a.codigo) + '">Escribir mensaje</button>') + '</div>' + (d && a.gestiona && !d.carpeta ? '<div class="small muted" style="margin-top:8px">Todavía no se creó el expediente en Drive.</div>' : '') + '</div>';
+    if (hist) h += vRecorrido(a);
     if (a.autor) h += '<div class="aviso">Eres autor/a de este artículo. Puedes seguir los plazos, pero los F-03 y los dictámenes quedan reservados.</div>';
     if (d && d.avisos.length) h += '<div class="aviso">' + d.avisos.map(esc).join('<br>') + '</div>';
     if (d && a.gestiona && (d.originalidad || d.dictA || d.dictB || d.dictamen)) h += '<div class="card small">' + [['Originalidad', d.originalidad], ['Dictamen A', d.dictA], ['Dictamen B', d.dictB], ['Dictamen final', d.dictamen]].filter(function (x) { return x[1]; }).map(function (x) { return x[0] + ': <b>' + esc(x[1]) + '</b>'; }).join(' · ') + '</div>';
@@ -156,21 +160,32 @@
     if (d && d.opciones.length && !a.listo) h += '<div class="sec">Acciones</div><div class="card"><p class="small muted" style="margin-top:0">Son las mismas del menú ENSAYOS. Antes de hacer algo te muestran qué harán. Los correos a los autores quedan como borradores en Gmail.</p><div class="fila">' +
       [['expediente', 'Crear o completar expediente'], ['anonimizar', 'Crear versión anonimizada'], ['m01', 'Bienvenida a autores (M-01)'], ['compartir', 'Compartir expediente con el editor/a'], ['m02', 'Invitar evaluadores (M-02)'], ['ronda', 'Ronda de correcciones (M-03)'], ['galera', 'Consigna de galera'], ['m04', 'Aprobación de galera (M-04)'], ['pdf', 'Crear PDF a publicar'], ['f00', 'Generar F-00'], ['exportar', 'Exportar F-00 y cerrar']].map(function (o) { return '<button class="btn2" data-op="' + o[0] + '" data-c="' + esc(a.codigo) + '">' + o[1] + '</button>'; }).join('') + '</div></div>';
     var ms = D.mensajes.filter(function (m) { return m.codigo === a.codigo; }).reverse();
-    return h + '<div class="sec">Hilo del artículo</div>' + (ms.length ? ms.map(vMsj).join('') : '<div class="card muted">Todavía no hay movimientos.</div>');
+    return h + '<div class="sec">Hilo del artículo</div>' + (ms.length ? ms.map(vMsj).join('') : '<div class="card muted">No hay movimientos registrados en la app.</div>');
+  }
+  // Historial: las fechas que constan en la planilla, de la recepción a la publicación
+  function vRecorrido(a) {
+    var p = [['Recibido', a.rec], ['Aceptado', a.acep], ['Publicado', a.public]], n = a.rec && a.acep ? Math.round((new Date(a.acep + 'T12:00') - new Date(a.rec + 'T12:00')) / 864e5) : null;
+    return '<div class="sec">Recorrido</div><div class="card"><div class="celdas" style="margin-top:0">' + p.map(function (x) { return '<div class="celda"><div class="t">' + x[0] + '</div>' + (x[1] ? '<b>' + larga(x[1]) + '</b>' : '<span class="muted">Sin fecha en la planilla</span>') + '</div>'; }).join('') + '</div><div class="small muted" style="margin-top:10px">' + (n !== null ? 'De la recepción a la aceptación pasaron ' + n + ' días. ' : '') + (a.rondas ? 'Rondas de corrección: ' + esc(a.rondas) + '.' : '') + '</div></div>';
+  }
+  function pintarHist(c) {
+    var v = $('vista'); if (HIS[c]) { v.innerHTML = vArt(HIS[c].art, HIS[c], true); return; }
+    v.innerHTML = '<div class="card muted">Buscando el expediente…</div>';
+    api({ a: 'articulo', c: c }).then(function (d) { HIS[c] = d; if (SEC === 'h:' + c) v.innerHTML = vArt(d.art, d, true); }).catch(function (e) { if (T) { SEC = 'control'; pintar(); err(e); } });
   }
   function vForm(a, f, d) {
-    var at = ' data-k="' + esc(f.k) + '" data-c="' + esc(a.codigo) + '"', x = '<div class="form' + (f.mio && f.puedeRecibir ? ' mio' : '') + '"><div class="fila"><b>' + esc(etiqueta(f)) + '</b><span>' + esc(f.nombre) + '</span>' + chip(f) + '</div><div class="celdas">';
-    x += '<div class="celda"><div class="t">Formulario</div>' + (f.reservado ? 'Reservado: eres autor/a.' : !d ? 'Buscando…' : f.doc ? '<button class="btn" data-doc="' + esc(f.doc.id) + '" data-c="' + esc(a.codigo) + '">Abrir</button>' : f.falta && a.gestiona ? 'Aún no está en la carpeta.' : 'Se habilita al asignarlo.') + '</div>';
-    x += '<div class="celda"><div class="t">Asignado a</div>' + (f.respNombre ? esc(f.respNombre) : 'Sin responsable') + (f.asignado ? '<div class="small">Asignado el ' + f2(f.asignado) + '<br>Plazo de ' + esc(f.dias) + ' días' + (f.prorroga ? ' + ' + f.prorroga + ' de prórroga' : '') + '<br><b>Vence el ' + f2(f.vence) + '</b></div>' : '') +
-      (f.puedeAsignar ? '<button class="' + (f.asignado ? 'link' : 'btn2') + '" style="margin-top:6px;display:block" data-asignar="' + esc(f.k) + '" data-c="' + esc(a.codigo) + '">' + (f.asignado ? 'Cambiar' : 'Asignar') + '</button>' : '') + (f.puedeProrrogar ? ' <button class="link" data-prorroga' + at + '>Dar prórroga de 7 días</button>' : '') + '</div>';
-    x += '<div class="celda"><div class="t">Recibido</div>' + (f.recibido ? 'Completado el ' + f2(f.recibido) : f.estado === 'Cerrado' ? 'Expediente cerrado' : f.puedeRecibir ? '<button class="btn2" data-recibido' + at + '>Marcar completado</button>' : 'Pendiente') + (f.puedeDevolver ? '<br><button class="link" data-devolver' + at + '>Devolver</button>' : '') + '</div>';
+    if (a.listo && f.falta) f = Object.assign({}, f, { sem: '', estado: 'NoConsta' });
+    var at = ' data-k="' + esc(f.k) + '" data-c="' + esc(a.codigo) + '"', x = '<div class="form ' + (f.sem ? 'f-' + f.sem : '') + '"><div class="fila"><b>' + esc(etiqueta(f)) + '</b><span>' + esc(f.nombre) + '</span>' + chip(f) + '</div><div class="celdas">';
+    x += '<div class="celda"><div class="t">Formulario</div>' + (f.reservado ? 'Reservado: eres autor/a.' : !d ? 'Buscando…' : f.doc ? '<button class="btn" data-doc="' + esc(f.doc.id) + '" data-c="' + esc(a.codigo) + '">Abrir</button>' : f.falta && a.gestiona ? (a.listo ? 'No hay un archivo con ese nombre.' : 'Aún no está en la carpeta.') : 'Se habilita al asignarlo.') + '</div>';
+    x += '<div class="celda quien"><div class="t">Asignado a</div><div>' + (f.respNombre ? esc(f.respNombre) : a.listo ? 'Sin dato registrado' : 'Sin responsable') + '</div>' + (f.asignado ? '<div class="small">Asignado el ' + f2(f.asignado) + '<br>Plazo de ' + esc(f.dias) + ' días' + (f.prorroga ? ' + ' + f.prorroga + ' de prórroga' : '') + '<br><b>Vence el ' + f2(f.vence) + '</b></div>' : '') +
+      (f.puedeAsignar ? '<button class="' + (f.asignado ? 'link' : 'btn2') + '" style="margin-top:6px" data-asignar="' + esc(f.k) + '" data-c="' + esc(a.codigo) + '">' + (f.asignado ? 'Cambiar' : 'Asignar') + '</button>' : '') + (f.puedeAvisar ? '<button class="btn2" style="margin:6px 0 0 6px" data-avisar' + at + '>Avisar</button>' : f.resp === 'AUTORES' && f.puedeAsignar && d && d.opciones.length ? '<button class="btn2" style="margin:6px 0 0 6px" data-op="' + (f.form === 'F-01A' ? 'm01' : 'ronda') + '" data-c="' + esc(a.codigo) + '">Avisar por correo</button>' : '') + (f.puedeProrrogar ? ' <button class="link" data-prorroga' + at + '>Dar prórroga de 7 días</button>' : '') + '</div>';
+    x += '<div class="celda"><div class="t">Recibido</div>' + (f.tope ? '<div class="small"><b>Fecha tope: ' + f2(f.tope) + '</b></div>' : '') + (f.recibido ? 'Completado el ' + f2(f.recibido) : a.listo ? 'Expediente cerrado' : f.puedeRecibir ? '<button class="btn2" data-recibido' + at + '>Marcar completado</button>' : 'Pendiente') + (f.puedeDevolver ? '<br><button class="link" data-devolver' + at + '>Devolver</button>' : '') + '</div>';
     return x + '</div></div>';
   }
 
   // Mensajes
   function vMsj(m) {
     return '<div class="card msj' + (m.nuevo ? ' nuevo' : '') + '"><div class="fila small"><b>' + esc(m.asunto) + '</b><span class="est">' + esc(m.tipo) + '</span></div><div class="small muted">' + esc(m.deN) + ' a ' + esc(m.para === 'AUTORES' ? 'autores' : m.paraN) + ' · ' + (m.fecha ? new Date(m.fecha).toLocaleString('es', { dateStyle: 'short', timeStyle: 'short' }) : '') + '</div><p>' + esc(m.texto) + '</p>' +
-      m.enlaces.map(function (e) { return '<button class="btn2" style="margin:0 6px 6px 0;word-break:break-word" data-doc="' + esc(e.id) + '" data-c="' + esc(m.codigo) + '">' + esc(e.n) + '</button>'; }).join('') + (m.para === D.yo.cod && art(m.codigo) ? '<div><button class="link" data-escribir="' + esc(m.codigo) + '" data-para="' + esc(m.de) + '" data-asunto="' + esc(m.asunto.replace(/^\[[^\]]+\]\s*/, '').replace(/^(Re: )*/, 'Re: ')) + '">Responder</button></div>' : '') + '</div>';
+      m.enlaces.map(function (e) { return '<button class="btn2" style="margin:0 6px 6px 0;word-break:break-word" data-doc="' + esc(e.id) + '" data-c="' + esc(m.codigo) + '">' + esc(e.n) + '</button>'; }).join('') + (m.para === D.yo.cod && m.de !== m.para && art(m.codigo) ? '<div><button class="link" data-escribir="' + esc(m.codigo) + '" data-para="' + esc(m.de) + '" data-asunto="' + esc(m.asunto.replace(/^\[[^\]]+\]\s*/, '').replace(/^(Re: )*/, 'Re: ')) + '">Responder</button></div>' : '') + '</div>';
   }
   function vMensajes() {
     var cs = {}; D.mensajes.forEach(function (m) { cs[m.codigo] = 1; });
@@ -213,9 +228,10 @@
 
   document.addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b || b.closest('dialog')) return; var s = b.dataset, a = s.c && D && art(s.c), f = a && s.k && a.forms.filter(function (x) { return x.k === s.k; })[0];
-    if (b.id === 'act') { DET = {}; cargar(true).catch(err); }
+    if (b.id === 'act') { DET = {}; HIS = {}; cargar(true).catch(err); }
     else if (b.id === 'salir' || s.salir) { api({ a: 'salir' }).catch(function () {}).then(function () { guardar(''); ingreso(); }); }
     else if (s.ir) { SEC = s.ir; pintar(); scrollTo(0, 0); }
+    else if (s.his) { if ($('his').value) { SEC = 'h:' + $('his').value; pintar(); scrollTo(0, 0); } else toast('Elige un artículo de la lista.'); }
     else if (s.modo) accion({ a: 'modo', prueba: s.modo === '1' }).catch(err);
     else if (s.escribir !== undefined) escribir(s.escribir, s.para, s.asunto);
     else if (s.carpeta) abrir({ c: s.carpeta, carpeta: 1 });
@@ -230,6 +246,7 @@
         function () { return accion({ a: 'asignar', c: s.c, k: s.asignar, resp: $('ar') ? $('ar').value : '', dias: $('ad').value, nota: $('an').value }); }, 'Asignar');
     }
     else if (s.recibido !== undefined) { var r = RES[f.form]; dialogo('<h2>' + esc(etiqueta(f)) + ' completado</h2><p>Antes de marcarlo, verifica que el formulario esté completo y firmado en Drive.</p>' + (r ? '<label for="rv">' + r[0] + '</label><select id="rv" required>' + ops(r[1]) + '</select>' : '') + '<label for="rn">Nota (opcional)</label><input id="rn" maxlength="500">', function () { return accion({ a: 'recibido', c: s.c, k: s.k, valor: r ? $('rv').value : '', nota: $('rn').value }); }, 'Marcar completado'); }
+    else if (s.avisar !== undefined) dialogo('<h2>Avisar a ' + esc(f.respNombre) + '</h2><p>' + (f.asignado ? 'Recibirá un mensaje en la app con el enlace al ' + esc(f.form) + ' y su fecha tope, ' + f2(f.vence) + '.' : 'Todavía no está asignado. Al enviar, se le asigna el ' + esc(f.form) + ' con un plazo de ' + PLAZO[f.form] + ' días corridos.') + '</p><label for="av">Mensaje</label><textarea id="av" maxlength="2000">Tienes a tu cargo el ' + esc(etiqueta(f)) + ' del artículo ' + esc(s.c) + '.</textarea>', function () { return accion({ a: 'avisar', c: s.c, k: s.k, texto: $('av').value }); }, 'Enviar aviso');
     else if (s.devolver !== undefined) dialogo('<h2>Devolver ' + esc(etiqueta(f)) + '</h2><label for="dn">Qué falta o hay que corregir</label><textarea id="dn" required></textarea><label for="dd">Nuevo plazo en días corridos</label><input id="dd" type="number" min="1" max="60" value="7">', function () { return accion({ a: 'devolver', c: s.c, k: s.k, nota: $('dn').value, dias: $('dd').value }); }, 'Devolver');
     else if (s.prorroga !== undefined) dialogo('<h2>Prórroga</h2><p>Es única y suma 7 días corridos.</p>', function () { return accion({ a: 'prorroga', c: s.c, k: s.k }); }, 'Dar prórroga');
     else if (s.ronda2) dialogo('<h2>Segunda ronda</h2><p>Se crea el F-04 de la ronda 2. Es la última ronda posible.</p><label for="r2">Plazo en días corridos</label><input id="r2" type="number" value="15" min="1" max="60">', function () { return accion({ a: 'ronda2', c: s.ronda2, dias: $('r2').value }); }, 'Abrir ronda');
