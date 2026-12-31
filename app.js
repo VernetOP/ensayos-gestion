@@ -3,7 +3,10 @@
   'use strict';
   var API = self.ENS_API, $ = function (i) { return document.getElementById(i); };
   var T = '', D = null, SEC = 'inicio', DET = {}, HIS = {}, FIL = '', SOLO = 0;
-  try { T = localStorage.getItem('ens_t') || ''; } catch (e) {}
+  var VIS = false; // vista como otra persona, solo en esta pestaña
+  function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k) || ''; v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} return ''; }
+  function ss(v) { try { if (v === undefined) return sessionStorage.getItem('ens_v') || ''; v ? sessionStorage.setItem('ens_v', v) : sessionStorage.removeItem('ens_v'); } catch (e) {} return ''; }
+  T = ss(); if (T) VIS = true; else T = ls('ens_t');
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
   // Aro de colores y cursor de espera
@@ -15,12 +18,30 @@
     else { try { el.hidePopover(); } catch (e) {} el.classList.remove('on'); }
   }
   function api(b) {
-    b.t = T; espera(true);
+    b.t = T; if (VIS) b.v = 1; espera(true);
     return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(b) })
       .then(function (r) { return r.json(); }, function () { throw new Error('No hay conexión con el servidor. Revisa Internet e intenta de nuevo.'); })
-      .then(function (d) { espera(false); if (!d.ok) { if (d.salir) { guardar(''); ingreso(); } throw new Error(d.error || 'No se pudo completar.'); } return d; }, function (e) { espera(false); throw e; });
+      .then(function (d) { espera(false); if (!d.ok) { if (d.salir) { if (VIS) { finVista(); toast(d.error); } else { guardar(''); ingreso(); } } throw new Error(d.error || 'No se pudo completar.'); } return d; }, function (e) { espera(false); throw e; });
   }
-  function guardar(t) { T = t; try { t ? localStorage.setItem('ens_t', t) : localStorage.removeItem('ens_t'); } catch (e) {} }
+  function guardar(t) { T = t; ls('ens_t', t); if (!t) ls('ens_c', ''); }
+  function finVista() { VIS = false; ss(''); T = ls('ens_t'); DET = {}; HIS = {}; SEC = 'inicio'; barra(); if (T) cargar(); else ingreso(); }
+  function barra() {
+    var x = $('vis'); if (!x) { x = document.createElement('div'); x.id = 'vis'; x.style.cssText = 'background:#ffbf5e;color:#3a2500;padding:10px 16px;font-size:14px'; $('vista').parentNode.insertBefore(x, $('cab')); }
+    x.className = VIS && D ? '' : 'oculto'; if (VIS && D) x.innerHTML = '<b>Ves la app como ' + esc(D.yo.nombre) + '.</b> No se guardan cambios. <button class="btn2" style="margin:4px 6px 0" data-vista="fin">Volver a mi acceso</button><button class="link" style="color:#3a2500" data-vista="usar">Usar este acceso en este dispositivo</button>';
+  }
+  // Enlace personal (#k=…): si en este dispositivo ya entró otra persona, se abre como vista y no reemplaza su acceso
+  function porEnlace() {
+    var m = /[#&]k=(k_[\w-]{60,})/.exec(location.hash); if (!m) return false;
+    history.replaceState(null, '', location.pathname + location.search);
+    var k = m[1], mia = ls('ens_t'), cod = ls('ens_c');
+    VIS = false; ss(''); DET = {}; HIS = {}; SEC = 'inicio'; T = mia;
+    (mia && mia !== k && !cod ? api({ a: 'estado' }).then(function (d) { cod = d.yo.cod; }, function (e) { if (T) throw e; mia = ''; }) : Promise.resolve()).then(function () {
+      T = k; if (!mia || mia === k) { guardar(k); return cargar(); }
+      VIS = true; ss(k);
+      return cargar().then(function () { if (VIS && D && D.yo.cod === cod) { VIS = false; ss(''); guardar(k); barra(); pintar(); } });
+    }).catch(err);
+    return true;
+  }
   var tT; function toast(m) { var t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(tT); tT = setTimeout(function () { t.style.display = 'none'; }, 6000); }
   function dialogo(html, alAceptar, textoOk, soloCerrar) {
     var d = $('dlg');
@@ -71,7 +92,7 @@
 
   // Ingreso
   function ingreso() {
-    D = null; $('cab').classList.add('oculto'); $('tabs').classList.add('oculto');
+    D = null; barra(); $('cab').classList.add('oculto'); $('tabs').classList.add('oculto');
     $('vista').innerHTML = '<div class="card" style="max-width:440px;margin:24px auto"><div class="perfil" style="padding:6px 0 0"><img src="logo-ensayos.jpg" alt="Revista ENSAYOS"></div><h2>ENSAYOS Gestión</h2><p class="muted">Ingresa con el correo que tienes registrado en la Revista. Te enviaremos un código.</p>' +
       '<form id="fi"><label for="mail">Correo</label><input id="mail" type="email" autocomplete="email" required><div id="pc" class="oculto"><label for="cod">Código de 6 dígitos</label><input id="cod" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></div><div class="aviso bad oculto" id="ei" style="margin-top:12px"></div><div class="fila" style="margin-top:16px"><button class="btn" id="bi">Enviar código</button><button type="button" class="link oculto" id="otro">Pedir otro código</button></div></form></div>';
     var paso = 1, er = function (m) { $('ei').textContent = m || ''; $('ei').classList.toggle('oculto', !m); };
@@ -80,7 +101,7 @@
     $('fi').onsubmit = function (e) { e.preventDefault(); if (paso === 1) return pedir(); er(); api({ a: 'entrar', correo: $('mail').value, codigo: $('cod').value }).then(function (r) { $('toast').style.display = 'none'; guardar(r.t); SEC = 'inicio'; return cargar(); }).catch(function (x) { er(x.message); }); };
   }
   function cargar(tras) {
-    return api({ a: 'estado' }).then(function (d) { D = d; $('cab').classList.remove('oculto'); $('tabs').classList.remove('oculto'); $('yo').textContent = d.yo.nombre + ' · ' + d.yo.cargo; pintar(); })
+    return api({ a: 'estado' }).then(function (d) { D = d; if (!VIS) ls('ens_c', d.yo.cod); barra(); $('cab').classList.remove('oculto'); $('tabs').classList.remove('oculto'); $('yo').textContent = d.yo.nombre + ' · ' + d.yo.cargo; pintar(); })
       .catch(function (e) { if (tras) throw e; if (T) { $('vista').innerHTML = '<div class="aviso bad">' + esc(e.message) + '</div><button class="btn" id="re">Reintentar</button>'; $('re').onclick = function () { cargar(); }; } });
   }
 
@@ -100,11 +121,12 @@
     v.innerHTML = k[0] === 'n' ? vNumero(k[1]) : { inicio: vInicio, eventos: vEventos, control: vControl, mensajes: vMensajes }[SEC]();
     if (SEC === 'mensajes') { var ids = D.mensajes.filter(function (m) { return m.nuevo; }).map(function (m) { return m.id; }); if (ids.length) marcar(ids); }
   }
-  function marcar(ids) { fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ a: 'leido', t: T, ids: ids }) }).then(function () { D.mensajes.forEach(function (m) { if (ids.indexOf(m.id) >= 0) m.nuevo = false; }); var b = document.querySelector('[data-ir=mensajes] .n'); if (b) b.remove(); }).catch(function () {}); }
+  function marcar(ids) { if (VIS) return; fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ a: 'leido', t: T, ids: ids }) }).then(function () { D.mensajes.forEach(function (m) { if (ids.indexOf(m.id) >= 0) m.nuevo = false; }); var b = document.querySelector('[data-ir=mensajes] .n'); if (b) b.remove(); }).catch(function () {}); }
 
   function vInicio() {
     var h = '<div class="card perfil"><img src="logo-ensayos.jpg" alt="Revista ENSAYOS"><h2 style="margin-top:14px">' + esc(D.yo.nombre) + '</h2><div class="cargo">' + esc(D.yo.cargo) + '</div><div class="codigo">' + esc(D.yo.cod) + '</div></div>';
     if (D.prueba && D.yo.total) h += '<div class="aviso"><b>Modo de prueba.</b> Los avisos por correo llegan solo al Editor en Jefe.' + (D.yo.rol === 'JEFE' ? ' <button class="link" data-modo="0">Activar los avisos para todo el equipo</button>' : '') + '</div>';
+    if (D.sinAlias) h += '<div class="aviso"><b>Falta un paso para el remitente.</b> Los correos todavía no salen desde ' + esc(D.sinAlias) + ', porque esa dirección no está agregada en «Enviar como» de la cuenta de Gmail que ejecuta la app.</div>';
     var p = []; D.articulos.forEach(function (a) { a.forms.forEach(function (f) { if (f.mio && f.puedeRecibir) p.push([a, f]); }); });
     p.sort(function (x, y) { return x[1].vence < y[1].vence ? -1 : 1; });
     h += '<div class="sec">Lo que tienes pendiente</div>';
@@ -177,8 +199,8 @@
     var at = ' data-k="' + esc(f.k) + '" data-c="' + esc(a.codigo) + '"', x = '<div class="form ' + (f.sem ? 'f-' + f.sem : '') + '"><div class="fila"><b>' + esc(etiqueta(f)) + '</b><span>' + esc(f.nombre) + '</span>' + chip(f) + '</div><div class="celdas">';
     x += '<div class="celda"><div class="t">Formulario</div>' + (f.reservado ? 'Reservado: eres autor/a.' : !d ? 'Buscando…' : f.doc ? '<button class="btn" data-doc="' + esc(f.doc.id) + '" data-c="' + esc(a.codigo) + '">Abrir</button>' : f.falta && a.gestiona ? (a.listo ? 'No hay un archivo con ese nombre.' : 'Aún no está en la carpeta.') : 'Se habilita al asignarlo.') + '</div>';
     x += '<div class="celda quien"><div class="t">Asignado a</div><div>' + (f.respNombre ? esc(f.respNombre) : a.listo ? 'Sin dato registrado' : 'Sin responsable') + '</div>' + (f.asignado ? '<div class="small">Asignado el ' + f2(f.asignado) + '<br>Plazo de ' + esc(f.dias) + ' días' + (f.prorroga ? ' + ' + f.prorroga + ' de prórroga' : '') + '<br><b>Vence el ' + f2(f.vence) + '</b></div>' : '') +
-      (f.puedeAsignar ? '<button class="' + (f.asignado ? 'link' : 'btn2') + '" style="margin-top:6px" data-asignar="' + esc(f.k) + '" data-c="' + esc(a.codigo) + '">' + (f.asignado ? 'Cambiar' : 'Asignar') + '</button>' : '') + (f.puedeAvisar && (f.asignado || f.form !== 'F-03') ? '<button class="btn2" style="margin:6px 0 0 6px" data-avisar' + at + '>Avisar</button>' : f.resp === 'AUTORES' && f.puedeAsignar && d && d.opciones.length ? '<button class="btn2" style="margin:6px 0 0 6px" data-op="' + (f.form === 'F-01A' ? 'm01' : 'ronda') + '" data-c="' + esc(a.codigo) + '">Avisar por correo</button>' : '') + (f.puedeProrrogar ? ' <button class="link" data-prorroga' + at + '>Dar prórroga de 7 días</button>' : '') + '</div>';
-    x += '<div class="celda"><div class="t">Recibido</div>' + (f.tope ? '<div class="small"><b>Fecha tope: ' + f2(f.tope) + '</b></div>' : '') + (f.recibido ? 'Completado el ' + f2(f.recibido) : a.listo ? 'Expediente cerrado' : f.puedeRecibir ? '<button class="btn2" data-recibido' + at + '>Marcar completado</button>' : 'Pendiente') + (f.puedeDevolver ? '<br><button class="link" data-devolver' + at + '>Devolver</button>' : '') + '</div>';
+      (f.puedeAsignar ? '<button class="' + (f.asignado ? 'link' : 'btn2') + '" style="margin-top:6px" data-asignar="' + esc(f.k) + '" data-c="' + esc(a.codigo) + '">' + (f.asignado ? 'Cambiar' : 'Asignar') + '</button>' : '') + (f.puedeAvisar && (f.asignado || f.form !== 'F-03') ? '<button class="btn2" style="margin:6px 0 0 6px" data-avisar' + at + '>Avisar</button>' : f.resp === 'AUTORES' && f.puedeAsignar && d && d.opciones.length ? '<button class="btn2" style="margin:6px 0 0 6px" data-op="' + (f.form === 'F-01A' ? 'm01' : 'ronda') + '" data-c="' + esc(a.codigo) + '">Preparar borrador</button>' : '') + (f.puedeProrrogar ? ' <button class="link" data-prorroga' + at + '>Dar prórroga de 7 días</button>' : '') + '</div>';
+    x += '<div class="celda"><div class="t">Recibido</div>' + (f.tope ? '<div class="small"><b>Fecha tope: ' + f2(f.tope) + '</b></div>' : '') + (f.recibido ? 'Completado el ' + f2(f.recibido) : a.listo ? 'Expediente cerrado' : f.puedeRecibir ? '<button class="btn2" data-recibido' + at + '>' + (f.form === 'F-01A' ? 'Marcar recibido' : 'Marcar completado') + '</button>' : 'Pendiente') + (f.puedeDevolver ? '<br><button class="link" data-devolver' + at + '>Devolver</button>' : '') + '</div>';
     return x + '</div></div>';
   }
 
@@ -226,9 +248,22 @@
   var RES = { 'F-01B': ['Resultado de originalidad', ['Apto', 'Apto con ajustes', 'No apto']], 'F-03': ['Tu recomendación', ['Aceptar', 'Revisión menor', 'Revisión mayor', 'Rechazar']], 'F-00': ['Veredicto', ['Publicar', 'Corregir', 'Rechazar', 'Retirado']] };
   function ops(l) { return '<option value="">Elige</option>' + l.map(function (x) { return '<option>' + x + '</option>'; }).join(''); }
 
+  // Recibir el F-01A: confirma el equipo y los datos del M-02, y el servidor asigna todo a la vez
+  function recibirA(a, s) {
+    var fo = function (k) { return a.forms.filter(function (x) { return x.k === k; })[0] || {}; }, A1 = fo('F-03|EV-A|1'), B1 = fo('F-03|EV-B|1'), E2 = fo('F-02||1'), inv = !A1.asignado || !B1.asignado;
+    var sel = function (id, t, f, eds) { return '<label for="' + id + '">' + t + '</label><select id="' + id + '" required' + (f.asignado ? ' disabled' : '') + '><option value="">Elige a la persona</option>' + D.equipo.filter(function (p) { return !eds || p.rol !== 'EVALUADOR'; }).map(function (p) { return '<option value="' + p.cod + '"' + (p.cod === f.resp ? ' selected' : '') + '>' + esc(p.nombre + ' · ' + p.cargo) + '</option>'; }).join('') + '</select>' + (f.asignado ? '<div class="small muted">Ya está asignado. Para cambiarlo, usa «Cambiar» en ese formulario.</div>' : ''); };
+    var tema = function (id, f) { return f.asignado ? '' : '<label for="' + id + '">Tema o ámbito de su trayectoria (M-02)</label><input id="' + id + '" maxlength="160" required>'; }, v = function (i) { return $(i) ? $(i).value : ''; };
+    dialogo('<h2>Recibir el F-01A</h2><div class="cod">' + esc(a.codigo) + '</div><p>Al confirmar se asignan a la vez el F-01B, el F-02 y los dos F-03, y salen sus correos.</p>' + sel('ae', 'Editor/a responsable (F-02)', E2, true) + sel('a1', 'Evaluador/a 1 (F-03)', A1) + tema('t1', A1) + sel('a2', 'Evaluador/a 2 (F-03)', B1) + tema('t2', B1) +
+      (inv ? '<div class="sec" style="font-size:16px;margin:18px 0 0">Datos del manuscrito para la invitación (M-02)</div><label for="mti">Tipo de trabajo</label><input id="mti" maxlength="120" placeholder="Por ejemplo, investigación o sistematización de experiencia" required><label for="mse">Sección</label><select id="mse" required><option value="">Elige</option><option>2 Científica</option><option>3 Aplicación práctica</option></select><label for="mre">Resumen del manuscrito</label><textarea id="mre" maxlength="3000" required></textarea>' : '') + '<label for="rn">Nota (opcional)</label><input id="rn" maxlength="500">',
+      function () { return accion({ a: 'recibido', c: s.c, k: s.k, nota: v('rn'), eq: { editor: v('ae'), ev1: v('a1'), ev2: v('a2') }, m02: { tipo: v('mti'), seccion: v('mse'), resumen: v('mre'), tema1: v('t1'), tema2: v('t2') } }); }, 'Revisar y confirmar');
+    if (inv) api({ a: 'datosM02', c: s.c }).then(function (r) { [['mti', 'tipo'], ['mse', 'seccion'], ['mre', 'resumen']].forEach(function (x) { if ($(x[0]) && !$(x[0]).value) $(x[0]).value = r.m[x[1]] || ''; }); }).catch(function () {});
+  }
+
   document.addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b || b.closest('dialog')) return; var s = b.dataset, a = s.c && D && art(s.c), f = a && s.k && a.forms.filter(function (x) { return x.k === s.k; })[0];
     if (b.id === 'act') { DET = {}; HIS = {}; cargar(true).catch(err); }
+    else if (s.vista === 'usar') { VIS = false; ss(''); guardar(T); ls('ens_c', D.yo.cod); barra(); pintar(); toast('Este dispositivo queda con el acceso de ' + D.yo.nombre + '.'); }
+    else if (s.vista || (VIS && (b.id === 'salir' || s.salir))) finVista();
     else if (b.id === 'salir' || s.salir) { api({ a: 'salir' }).catch(function () {}).then(function () { guardar(''); ingreso(); }); }
     else if (s.ir) { SEC = s.ir; pintar(); scrollTo(0, 0); }
     else if (s.his) { if ($('his').value) { SEC = 'h:' + $('his').value; pintar(); scrollTo(0, 0); } else toast('Elige un artículo de la lista.'); }
@@ -246,6 +281,7 @@
         function () { return accion({ a: 'asignar', c: s.c, k: s.asignar, resp: $('ar') ? $('ar').value : '', dias: $('ad').value, nota: $('an').value, m02: k[0] === 'F-03' ? { tipo: $('mti').value, seccion: $('mse').value, tema: $('mte').value, resumen: $('mre').value } : null }); }, k[0] === 'F-03' ? 'Asignar y enviar M-02' : 'Asignar');
       if (k[0] === 'F-03') api({ a: 'datosM02', c: s.c }).then(function (r) { [['mti', 'tipo'], ['mse', 'seccion'], ['mte', 'tema'], ['mre', 'resumen']].forEach(function (x) { if ($(x[0]) && !$(x[0]).value) $(x[0]).value = r.m[x[1]] || ''; }); }).catch(function () {});
     }
+    else if (s.recibido !== undefined && f.form === 'F-01A') recibirA(a, s);
     else if (s.recibido !== undefined) { var r = RES[f.form]; dialogo('<h2>' + esc(etiqueta(f)) + ' completado</h2><p>Antes de marcarlo, verifica que el formulario esté completo y firmado en Drive.</p>' + (r ? '<label for="rv">' + r[0] + '</label><select id="rv" required>' + ops(r[1]) + '</select>' : '') + '<label for="rn">Nota (opcional)</label><input id="rn" maxlength="500">', function () { return accion({ a: 'recibido', c: s.c, k: s.k, valor: r ? $('rv').value : '', nota: $('rn').value }); }, 'Marcar completado'); }
     else if (s.avisar !== undefined) dialogo('<h2>Avisar a ' + esc(f.respNombre) + '</h2><p>' + (f.asignado ? 'Recibirá un mensaje en la app con el enlace al ' + esc(f.form) + ' y su fecha tope, ' + f2(f.vence) + '.' : 'Todavía no está asignado. Al enviar, se le asigna el ' + esc(f.form) + ' con un plazo de ' + PLAZO[f.form] + ' días corridos.') + '</p><label for="av">Mensaje</label><textarea id="av" maxlength="2000">Tienes a tu cargo el ' + esc(etiqueta(f)) + ' del artículo ' + esc(s.c) + '.</textarea>', function () { return accion({ a: 'avisar', c: s.c, k: s.k, texto: $('av').value }); }, 'Enviar aviso');
     else if (s.devolver !== undefined) dialogo('<h2>Devolver ' + esc(etiqueta(f)) + '</h2><label for="dn">Qué falta o hay que corregir</label><textarea id="dn" required></textarea><label for="dd">Nuevo plazo en días corridos</label><input id="dd" type="number" min="1" max="60" value="7">', function () { return accion({ a: 'devolver', c: s.c, k: s.k, nota: $('dn').value, dias: $('dd').value }); }, 'Devolver');
@@ -256,5 +292,6 @@
     else if (s.pasar) { var p = D.propuestos[+s.pasar], u = D.numeros[D.numeros.length - 1] || { vol: '', nro: '' }; dialogo('<h2>Pasar a «Articulos»</h2><p>' + esc(p.titulo) + '</p><label for="pv">Volumen</label><input id="pv" type="number" min="2" value="' + esc(u.vol) + '" required><label for="pn">Número</label><select id="pn">' + [1, 2, 3].map(function (i) { return '<option' + (String(i) === u.nro ? ' selected' : '') + '>' + i + '</option>'; }).join('') + '</select>', function () { return accion({ a: 'pasar', fila: p.fila, titulo: p.titulo, vol: $('pv').value, nro: $('pn').value }); }, 'Continuar'); }
   });
   document.addEventListener('change', function (e) { if (e.target.id === 'fil') { FIL = e.target.value; pintar(); } });
-  if (T) cargar(); else ingreso();
+  addEventListener('hashchange', porEnlace);
+  if (!porEnlace()) { if (T) cargar(); else ingreso(); }
 })();
