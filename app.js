@@ -101,7 +101,7 @@
     $('fi').onsubmit = function (e) { e.preventDefault(); if (paso === 1) return pedir(); er(); api({ a: 'entrar', correo: $('mail').value, codigo: $('cod').value }).then(function (r) { $('toast').style.display = 'none'; guardar(r.t); SEC = 'inicio'; return cargar(); }).catch(function (x) { er(x.message); }); };
   }
   function cargar(tras) {
-    return api({ a: 'estado' }).then(function (d) { D = d; if (!VIS) ls('ens_c', d.yo.cod); barra(); $('cab').classList.remove('oculto'); $('tabs').classList.remove('oculto'); $('yo').textContent = d.yo.nombre + ' · ' + d.yo.cargo; pintar(); })
+    return api({ a: 'estado' }).then(function (d) { D = d; if (!VIS) ls('ens_c', d.yo.cod); barra(); if (!tras) mirarNotif().then(function () { if (D && SEC === 'inicio' && NOT && !$('dlg').open) pintar(); }); $('cab').classList.remove('oculto'); $('tabs').classList.remove('oculto'); $('yo').textContent = d.yo.nombre + ' · ' + d.yo.cargo; pintar(); })
       .catch(function (e) { if (tras) throw e; if (T) { $('vista').innerHTML = '<div class="aviso bad">' + esc(e.message) + '</div><button class="btn" id="re">Reintentar</button>'; $('re').onclick = function () { cargar(); }; } });
   }
 
@@ -123,10 +123,46 @@
   }
   function marcar(ids) { if (VIS) return; fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ a: 'leido', t: T, ids: ids }) }).then(function () { D.mensajes.forEach(function (m) { if (ids.indexOf(m.id) >= 0) m.nuevo = false; }); var b = document.querySelector('[data-ir=mensajes] .n'); if (b) b.remove(); }).catch(function () {}); }
 
+  // Notificaciones de este dispositivo
+  var NOT = '';
+  function regSW() { return navigator.serviceWorker.ready; }
+  function mirarNotif() {
+    if (VIS || !D || !D.push) { NOT = ''; return Promise.resolve(); }
+    if (!('serviceWorker' in navigator) || !('PushManager' in self) || !('Notification' in self)) { NOT = /iPhone|iPad/.test(navigator.userAgent) ? 'ios' : 'no'; return Promise.resolve(); }
+    if (Notification.permission === 'denied') { NOT = 'bloq'; return Promise.resolve(); }
+    return regSW().then(function (r) { return r.pushManager.getSubscription(); }).then(function (s) {
+      if (!s || Notification.permission !== 'granted') { NOT = 'off'; return; }
+      NOT = 'on'; var m = D.yo.cod + '|' + s.endpoint; if (ls('ens_p') !== m) return api({ a: 'push', e: s.endpoint }).then(function () { ls('ens_p', m); }); // el dispositivo pasó a otra persona o se renovó
+    }).catch(function () { if (!NOT) NOT = 'off'; });
+  }
+  function vNotif() {
+    if (!NOT) return ''; var t = { on: 'Activadas. Te avisaremos cuando se te asigne un formulario, te escriban o se acerque un vencimiento.', off: 'Actívalas para enterarte de asignaciones, mensajes y vencimientos aunque la app esté cerrada.', bloq: 'Están bloqueadas para esta página. Permítelas en los ajustes del navegador y vuelve a abrir la app.',
+      ios: 'En iPhone o iPad, abre esta página en Safari, pulsa Compartir y «Agregar a inicio». Luego entra desde ese ícono y actívalas ahí.', no: 'Este navegador no las permite. Prueba con Chrome, Edge o Firefox.' }[NOT];
+    return '<div class="card" id="notif"><h3>Notificaciones en este dispositivo</h3><p class="small muted" style="margin:0 0 10px">' + t + '</p>' + (NOT === 'off' ? '<button class="btn" data-notif="si">Activar notificaciones</button>' : NOT === 'on' ? '<button class="btn2" data-notif="probar">Enviar una de prueba</button> <button class="link" data-notif="no">Desactivar</button>' : '') + '</div>';
+  }
+  function clavePush() { var b = atob(D.push.replace(/-/g, '+').replace(/_/g, '/')), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function quitarNotif() { // al salir o desactivar
+    ls('ens_p', ''); if (!('serviceWorker' in navigator) || !('PushManager' in self)) return Promise.resolve();
+    return navigator.serviceWorker.getRegistration().then(function (r) { return r && r.pushManager.getSubscription(); }).then(function (s) { return s && api({ a: 'push', no: 1, e: s.endpoint }).catch(function () {}).then(function () { return s.unsubscribe(); }); }).catch(function () {});
+  }
+  function notif(que) {
+    if (que === 'probar') return api({ a: 'probarPush' }).then(function (r) { toast(r.msg); });
+    if (que === 'no') return quitarNotif().then(function () { NOT = 'off'; pintar(); toast('Notificaciones desactivadas en este dispositivo.'); });
+    return Notification.requestPermission().then(function (p) {
+      if (p !== 'granted') { NOT = p === 'denied' ? 'bloq' : 'off'; pintar(); return; }
+      espera(true); return regSW().then(function (r) { return r.pushManager.getSubscription().then(function (s) { return s || r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: clavePush() }); }); }).then(function (s) { espera(false); return s; }, function (e) { espera(false); throw new Error('El navegador no pudo activar las notificaciones. ' + e.message); })
+        .then(function (s) { return api({ a: 'push', e: s.endpoint }).then(function (r) { ls('ens_p', D.yo.cod + '|' + s.endpoint); NOT = 'on'; pintar(); toast(r.msg); }); });
+    });
+  }
+  // Destino de una notificación: #ir=a:ENS-2027-012
+  function porAviso() { var m = /[#&]ir=(a:[\w-]+)/.exec(location.hash); if (!m) return false; history.replaceState(null, '', location.pathname); SEC = m[1]; return true; }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.ir && D && !VIS) { SEC = e.data.ir; DET = {}; cargar(true).catch(err); } else if (e.data && e.data.nuevo && D && !VIS) toast(e.data.nuevo + ' Pulsa «Actualizar» para verlo.'); });
+
   function vInicio() {
     var h = '<div class="card perfil"><img src="logo-ensayos.jpg" alt="Revista ENSAYOS"><h2 style="margin-top:14px">' + esc(D.yo.nombre) + '</h2><div class="cargo">' + esc(D.yo.cargo) + '</div><div class="codigo">' + esc(D.yo.cod) + '</div></div>';
     if (D.prueba && D.yo.total) h += '<div class="aviso"><b>Modo de prueba.</b> Los avisos por correo llegan solo al Editor en Jefe.' + (D.yo.rol === 'JEFE' ? ' <button class="link" data-modo="0">Activar los avisos para todo el equipo</button>' : '') + '</div>';
-    if (D.sinAlias) h += '<div class="aviso"><b>Falta un paso para el remitente.</b> Los correos todavía no salen desde ' + esc(D.sinAlias) + ', porque esa dirección no está agregada en «Enviar como» de la cuenta de Gmail que ejecuta la app.</div>';
+    if (D.cartero) h += '<div class="aviso">' + (D.cartero === 'falta' ? '<b>Falta conectar la cuenta de la Revista.</b> Por ahora los correos salen desde la cuenta que ejecuta la app.' : '<b>El último correo no pudo salir desde la cuenta de la Revista</b> y se envió desde la cuenta que ejecuta la app. Detalle: ' + esc(D.cartero)) + '</div>';
+    h += vNotif();
     var p = []; D.articulos.forEach(function (a) { a.forms.forEach(function (f) { if (f.mio && f.puedeRecibir) p.push([a, f]); }); });
     p.sort(function (x, y) { return x[1].vence < y[1].vence ? -1 : 1; });
     h += '<div class="sec">Lo que tienes pendiente</div>';
@@ -264,7 +300,8 @@
     if (b.id === 'act') { DET = {}; HIS = {}; cargar(true).catch(err); }
     else if (s.vista === 'usar') { VIS = false; ss(''); guardar(T); ls('ens_c', D.yo.cod); barra(); pintar(); toast('Este dispositivo queda con el acceso de ' + D.yo.nombre + '.'); }
     else if (s.vista || (VIS && (b.id === 'salir' || s.salir))) finVista();
-    else if (b.id === 'salir' || s.salir) { api({ a: 'salir' }).catch(function () {}).then(function () { guardar(''); ingreso(); }); }
+    else if (s.notif) notif(s.notif).catch(err);
+    else if (b.id === 'salir' || s.salir) { quitarNotif().then(function () { return api({ a: 'salir' }); }).catch(function () {}).then(function () { guardar(''); ingreso(); }); }
     else if (s.ir) { SEC = s.ir; pintar(); scrollTo(0, 0); }
     else if (s.his) { if ($('his').value) { SEC = 'h:' + $('his').value; pintar(); scrollTo(0, 0); } else toast('Elige un artículo de la lista.'); }
     else if (s.modo) accion({ a: 'modo', prueba: s.modo === '1' }).catch(err);
@@ -292,6 +329,6 @@
     else if (s.pasar) { var p = D.propuestos[+s.pasar], u = D.numeros[D.numeros.length - 1] || { vol: '', nro: '' }; dialogo('<h2>Pasar a «Articulos»</h2><p>' + esc(p.titulo) + '</p><label for="pv">Volumen</label><input id="pv" type="number" min="2" value="' + esc(u.vol) + '" required><label for="pn">Número</label><select id="pn">' + [1, 2, 3].map(function (i) { return '<option' + (String(i) === u.nro ? ' selected' : '') + '>' + i + '</option>'; }).join('') + '</select>', function () { return accion({ a: 'pasar', fila: p.fila, titulo: p.titulo, vol: $('pv').value, nro: $('pn').value }); }, 'Continuar'); }
   });
   document.addEventListener('change', function (e) { if (e.target.id === 'fil') { FIL = e.target.value; pintar(); } });
-  addEventListener('hashchange', porEnlace);
-  if (!porEnlace()) { if (T) cargar(); else ingreso(); }
+  addEventListener('hashchange', function () { if (!porEnlace() && porAviso() && D) { DET = {}; cargar(true).catch(err); } });
+  if (!porEnlace() && (porAviso(), true)) { if (T) cargar(); else ingreso(); }
 })();
