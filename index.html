@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ENSAYOS Gestión</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#e9686f">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#2c2b26;--muted:#6a685c;--line:#e6e4d8;--coral:#e9686f;--coral2:#b8373f;--ambar:#ffbf5e;--agua:#a0d6d2;--oliva:#b8b66b;--oliva2:#5f5e26;--bg:#fbfaf5;--card:#fff}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+  header{background:#fff;border-bottom:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;gap:12px}
+  header img{width:52px} header h1{font:700 20px Fraunces,serif;margin:0} header .yo{font-size:13px;color:var(--muted)} header .der{margin-left:auto;display:flex;gap:6px}
+  nav{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:6px;overflow-x:auto;padding:10px 16px;border-bottom:1px solid var(--line)}
+  nav button{white-space:nowrap;background:#fff;border:1px solid var(--line);border-radius:999px;padding:9px 15px;font-weight:600;font-size:14px;color:var(--ink)}
+  nav button.on{background:var(--oliva2);border-color:var(--oliva2);color:#fff}
+  .n{display:inline-block;min-width:19px;padding:0 5px;margin-left:6px;border-radius:10px;background:var(--coral2);color:#fff;font-size:12px;text-align:center}
+  main{max-width:940px;margin:0 auto;padding:16px 16px 70px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+  h2{font:700 22px/1.25 Fraunces,serif;margin:0 0 6px} h3{font-size:16px;margin:0 0 6px}
+  .sec{font:700 18px Fraunces,serif;margin:24px 0 10px}
+  .muted{color:var(--muted)} .small{font-size:13.5px} .cod{font-weight:700;color:var(--oliva2);font-size:14px}
+  button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:10px 14px;font-weight:600;font-size:14.5px;min-height:42px}
+  button:disabled{opacity:.5}
+  :focus-visible{outline:3px solid var(--agua);outline-offset:2px}
+  .btn{background:var(--coral2);color:#fff} .btn2{background:#f0efe4;color:var(--ink)} .link{background:none;color:var(--coral2);padding:6px 4px;text-decoration:underline;min-height:0}
+  .fila{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .perfil{text-align:center;padding:30px 16px} .perfil img{width:min(260px,70%)} .perfil .cargo{font-size:18px;margin-top:2px}
+  .perfil .codigo{display:inline-block;margin-top:12px;border:2px solid var(--oliva);border-radius:999px;padding:5px 18px;font-weight:700;letter-spacing:.05em}
+  .coral{background:var(--coral);border-color:var(--coral);color:#2b0c0e} .coral .grande{font:700 30px/1.15 Fraunces,serif;margin:4px 0} .coral .small{color:#3c1215}
+  .reu{border-left:0;display:flex;gap:14px;align-items:center;flex-wrap:wrap} .dia{background:var(--agua);border-radius:12px;padding:8px 12px;text-align:center;min-width:64px;font-weight:600} .dia b{display:block;font:700 24px Fraunces,serif}
+  .form{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;background:#fff}
+  .form.mio{border:2px solid var(--ambar)}
+  .celdas{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:10px;margin-top:10px} .celda{background:#f8f7ef;border-radius:10px;padding:10px;font-size:14px} .celda .t{font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:6px}
+  @media(max-width:640px){.celdas{grid-template-columns:1fr} header h1{font-size:18px} .oc{display:none}}
+  .est{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12.5px;font-weight:700;background:#ecebe0;color:#55533f}
+  .ok{background:#dff1e4;color:#1c5b33}.cur{background:#d9efed;color:#17504c}.pron{background:#ffe9c4;color:#6b4300}.mal{background:#fbdadb;color:#8a1f27}
+  .aviso{border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:14.5px;background:#ffefd3;color:#573700}.aviso.bad{background:#fbdadb;color:#711a21}
+  .proceso{background:repeating-linear-gradient(135deg,#efeee6,#efeee6 10px,#e8e7dc 10px,#e8e7dc 20px);color:#55533f}
+  label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px} input,select,textarea{font:inherit;width:100%;padding:10px;border:1px solid #c9c7b5;border-radius:10px;background:#fff;color:var(--ink)} textarea{min-height:110px;resize:vertical} input[type=checkbox]{width:auto}
+  .chk{display:flex;gap:8px;align-items:flex-start;font-weight:400;margin:6px 0;word-break:break-word}
+  .tabla{overflow-x:auto} table{border-collapse:collapse;width:100%;font-size:14px} th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top} th{font-size:12.5px;color:var(--muted)}
+  .msj{border-left:5px solid var(--agua)} .msj.nuevo{border-left-color:var(--coral)} .msj p{white-space:pre-wrap;margin:8px 0;word-break:break-word}
+  dialog{border:0;border-radius:16px;padding:20px;width:min(520px,92vw);max-height:88vh;color:var(--ink)} dialog::backdrop{background:rgba(40,38,30,.45)} dialog .cuerpo{white-space:pre-wrap;word-break:break-word} dialog .fila{justify-content:flex-end;margin-top:16px}
+  #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:12px 18px;max-width:90vw;z-index:50;display:none}
+  #espera{position:fixed;inset:0;z-index:99999;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(255,255,255,.45);border:0;width:100%;height:100%;max-width:none;max-height:none;padding:0}
+  #espera.on{display:flex} #espera .aro{width:66px;height:66px;border-radius:50%;background:conic-gradient(#2e9d5b,#f28c28,#7b4bb7,#2e9d5b);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 10px),#000 calc(100% - 9px));mask:radial-gradient(farthest-side,transparent calc(100% - 10px),#000 calc(100% - 9px));animation:giro .9s linear infinite}
+  #espera .txt{font-weight:600;font-size:15px;background:#fff;padding:5px 14px;border-radius:14px;box-shadow:0 1px 5px rgba(0,0,0,.18)} @keyframes giro{to{transform:rotate(360deg)}} html.esp,html.esp *{cursor:wait!important}
+  .oculto{display:none!important}
+</style>
+</head>
+<body>
+<header class="oculto" id="cab"><img src="logo-ensayos.jpg" alt="Revista ENSAYOS"><div><h1>ENSAYOS Gestión</h1><div class="yo" id="yo"></div></div>
+  <div class="der"><button class="btn2" id="act">Actualizar</button><button class="btn2 oc" id="salir">Salir</button></div></header>
+<nav id="tabs" class="oculto" aria-label="Pestañas"></nav>
+<main id="vista"></main>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status"></div>
+<div id="espera" popover="manual" role="status"><div class="aro"></div><div class="txt">Procesando…</div></div>
+<script src="config.js?v=1"></script>
+<script src="app.js?v=1"></script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});</script>
+</body>
+</html>
