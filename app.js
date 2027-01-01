@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var API = self.ENS_API, $ = function (i) { return document.getElementById(i); };
-  var T = '', D = null, SEC = 'inicio', DET = {}, HIS = {}, FIL = '', SOLO = 0;
+  var T = '', D = null, SEC = 'inicio', DET = {}, HIS = {}, CAT = null, FIL = '', SOLO = 0;
   var VIS = false; // vista como otra persona, solo en esta pestaña
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k) || ''; v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} return ''; }
   function ss(v) { try { if (v === undefined) return sessionStorage.getItem('ens_v') || ''; v ? sessionStorage.setItem('ens_v', v) : sessionStorage.removeItem('ens_v'); } catch (e) {} return ''; }
@@ -24,7 +24,7 @@
       .then(function (d) { espera(false); if (!d.ok) { if (d.salir) { if (VIS) { finVista(); toast(d.error); } else { guardar(''); ingreso(); } } throw new Error(d.error || 'No se pudo completar.'); } return d; }, function (e) { espera(false); throw e; });
   }
   function guardar(t) { T = t; ls('ens_t', t); if (!t) ls('ens_c', ''); }
-  function finVista() { VIS = false; ss(''); T = ls('ens_t'); DET = {}; HIS = {}; SEC = 'inicio'; barra(); if (T) cargar(); else ingreso(); }
+  function finVista() { VIS = false; ss(''); T = ls('ens_t'); DET = {}; HIS = {}; CAT = null; SEC = 'inicio'; barra(); if (T) cargar(); else ingreso(); }
   function barra() {
     var x = $('vis'); if (!x) { x = document.createElement('div'); x.id = 'vis'; x.style.cssText = 'background:#ffbf5e;color:#3a2500;padding:10px 16px;font-size:14px'; $('vista').parentNode.insertBefore(x, $('cab')); }
     x.className = VIS && D ? '' : 'oculto'; if (VIS && D) x.innerHTML = '<b>Ves la app como ' + esc(D.yo.nombre) + '.</b> No se guardan cambios. <button class="btn2" style="margin:4px 6px 0" data-vista="fin">Volver a mi acceso</button><button class="link" style="color:#3a2500" data-vista="usar">Usar este acceso en este dispositivo</button>';
@@ -34,7 +34,7 @@
     var m = /[#&]k=(k_[\w-]{60,})/.exec(location.hash); if (!m) return false;
     history.replaceState(null, '', location.pathname + location.search);
     var k = m[1], mia = ls('ens_t'), cod = ls('ens_c');
-    VIS = false; ss(''); DET = {}; HIS = {}; SEC = 'inicio'; T = mia;
+    VIS = false; ss(''); DET = {}; HIS = {}; CAT = null; SEC = 'inicio'; T = mia;
     (mia && mia !== k && !cod ? api({ a: 'estado' }).then(function (d) { cod = d.yo.cod; }, function (e) { if (T) throw e; mia = ''; }) : Promise.resolve()).then(function () {
       T = k; if (!mia || mia === k) { guardar(k); return cargar(); }
       VIS = true; ss(k);
@@ -113,11 +113,11 @@
     enProc.forEach(function (a) { var p = a.forms.filter(function (f) { return f.puedeRecibir && f.mio; }).length; t.push(['a:' + a.codigo, a.codigo, p]); });
     t.push(['mensajes', 'Mensajes', nuevos]);
     D.numeros.forEach(function (n) { t.push(['n:' + n.vol + '.' + n.nro, nomNum(n)]); });
-    if (SEC.indexOf('h:') && !t.some(function (x) { return x[0] === SEC; })) { if (!(SEC.indexOf('a:') === 0 && art(SEC.slice(2)))) SEC = 'inicio'; else t.splice(2, 0, [SEC, SEC.slice(2)]); }
-    $('tabs').innerHTML = t.map(function (x) { return '<button data-ir="' + esc(x[0]) + '"' + (SEC === x[0] || (x[0] === 'control' && !SEC.indexOf('h:')) ? ' class="on" aria-current="page"' : '') + '>' + esc(x[1]) + (x[2] ? '<span class="n">' + x[2] + '</span>' : '') + '</button>'; }).join('');
+    if (SEC !== 'catalogo' && SEC.indexOf('h:') && !t.some(function (x) { return x[0] === SEC; })) { if (!(SEC.indexOf('a:') === 0 && art(SEC.slice(2)))) SEC = 'inicio'; else t.splice(2, 0, [SEC, SEC.slice(2)]); }
+    $('tabs').innerHTML = t.map(function (x) { return '<button data-ir="' + esc(x[0]) + '"' + (SEC === x[0] || (x[0] === 'control' && !SEC.indexOf('h:')) || (x[0] === 'inicio' && SEC === 'catalogo') ? ' class="on" aria-current="page"' : '') + '>' + esc(x[1]) + (x[2] ? '<span class="n">' + x[2] + '</span>' : '') + '</button>'; }).join('');
     var on = document.querySelector('nav .on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
     var v = $('vista'), k = SEC.split(':');
-    if (k[0] === 'a') return pintarArt(k[1]); if (k[0] === 'h') return pintarHist(k[1]);
+    if (k[0] === 'a') return pintarArt(k[1]); if (k[0] === 'h') return pintarHist(k[1]); if (SEC === 'catalogo') return abrirCatalogo();
     v.innerHTML = k[0] === 'n' ? vNumero(k[1]) : { inicio: vInicio, eventos: vEventos, control: vControl, mensajes: vMensajes }[SEC]();
     if (SEC === 'mensajes') { var ids = D.mensajes.filter(function (m) { return m.nuevo; }).map(function (m) { return m.id; }); if (ids.length) marcar(ids); }
   }
@@ -158,8 +158,30 @@
   function porAviso() { var m = /[#&]ir=(a:[\w-]+)/.exec(location.hash); if (!m) return false; history.replaceState(null, '', location.pathname); SEC = m[1]; return true; }
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.ir && D && !VIS) { SEC = e.data.ir; DET = {}; cargar(true).catch(err); } else if (e.data && e.data.nuevo && D && !VIS) toast(e.data.nuevo + ' Pulsa «Actualizar» para verlo.'); });
 
+  // Catálogo de números publicados, con enlaces a la web
+  function enl(x, t) { return x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-decoration-color:#e9686f;text-underline-offset:3px">' + esc(t) + '</a>' : esc(t); }
+  function vCatalogo() {
+    var ed = function (x, n) { return CAT.edita ? ' <button class="link small" data-cat="' + esc(x.codigo) + '">' + (x.web || (n && x.url) ? 'Editar' : 'Agregar enlace web') + '</button>' : ''; };
+    return '<button class="link" data-ir="inicio">‹ Volver al inicio</button><div class="sec">Catálogo de la revista</div><p class="small muted">El título de cada número abre el ejemplar completo en la web, y el de cada artículo, su página.</p>' + (CAT.numeros.length ? CAT.numeros.map(function (n) {
+      return '<div class="card"><div class="cod">' + esc(n.codigo) + ' · Vol. ' + esc(n.vol) + ', Nro. ' + esc(n.nro) + (n.fecha ? ' · ' + esc(n.fecha) : '') + '</div><h2 style="margin:6px 0 2px">' + enl(n, n.titulo || 'Revista ENSAYOS, Vol. ' + n.vol + ', Nro. ' + n.nro) + '</h2>' + (n.url ? '<div class="small muted">Editorial, artículos y Espacio para compartir</div><a class="btn2" style="display:inline-block;text-decoration:none;font-weight:600;padding:10px 16px;border-radius:10px;margin:10px 6px 4px 0" href="' + esc(n.url) + '" target="_blank" rel="noopener">Ver ejemplar completo</a>' : '') + ed(n, true) +
+        n.articulos.map(function (a) { return '<div style="border-top:1px solid #e4e1d4;padding:12px 0 4px;margin-top:10px"><span class="cod">' + esc(a.codigo) + '</span><h3 style="margin:4px 0">' + enl(a, a.titulo) + '</h3><div class="small muted">' + esc(a.autores.join(', ')) + (a.url && !a.web ? ' · abre en Zenodo (DOI)' : '') + '</div>' + ed(a) + '</div>'; }).join('') + '</div>';
+    }).join('') : '<div class="card muted">Todavía no hay números completados.</div>');
+  }
+  function abrirCatalogo() {
+    var v = $('vista'); if (CAT) { v.innerHTML = vCatalogo(); return; }
+    v.innerHTML = '<div class="card muted">Cargando el catálogo…</div>';
+    api({ a: 'catalogo' }).then(function (d) { CAT = d; if (SEC === 'catalogo') v.innerHTML = vCatalogo(); }).catch(function (e) { if (T) { SEC = 'inicio'; pintar(); err(e); } });
+  }
+  function editarCat(k) {
+    var x, num = false; CAT.numeros.forEach(function (n) { if (n.codigo === k) { x = n; num = true; } n.articulos.forEach(function (a) { if (a.codigo === k) x = a; }); }); if (!x) return;
+    dialogo('<h2>Editar en el catálogo</h2><div class="cod">' + esc(k) + '</div>' + '<label for="ct">' + (num ? 'Título del número, como figura en el editorial' : 'Título (vacío usa el de la planilla)') + '</label><input id="ct" maxlength="250"' + (num ? '' : ' placeholder="' + esc(x.titulo) + '"') + '><label for="cu">' + (num ? 'Página del editorial (ejemplar completo)' : 'Página del artículo') + '</label><input id="cu" type="url" placeholder="https://www.sociopsicodrama.com/…">', function () {
+      return api({ a: 'enlaceWeb', k: k, titulo: $('ct').value, url: $('cu').value }).then(function (r) { CAT = null; abrirCatalogo(); toast(r.msg); });
+    }, 'Guardar');
+    $('ct').value = num ? x.titulo : x.propio; $('cu').value = num || x.web ? x.url : '';
+  }
+
   function vInicio() {
-    var h = '<div class="card perfil"><img src="logo-ensayos.jpg" alt="Revista ENSAYOS"><h2 style="margin-top:14px">' + esc(D.yo.nombre) + '</h2><div class="cargo">' + esc(D.yo.cargo) + '</div><div class="codigo">' + esc(D.yo.cod) + '</div></div>';
+    var h = '<div class="card perfil"><img src="logo-ensayos.jpg" alt="Revista ENSAYOS"><h2 style="margin-top:14px">' + esc(D.yo.nombre) + '</h2><div class="cargo">' + esc(D.yo.cargo) + '</div><div class="codigo">' + esc(D.yo.cod) + '</div><div><button class="btn" style="margin-top:16px" data-ir="catalogo">Catálogo de la revista</button></div></div>';
     if (D.prueba && D.yo.total) h += '<div class="aviso"><b>Modo de prueba.</b> Los avisos por correo llegan solo al Editor en Jefe.' + (D.yo.rol === 'JEFE' ? ' <button class="link" data-modo="0">Activar los avisos para todo el equipo</button>' : '') + '</div>';
     if (D.cartero) h += '<div class="aviso">' + (D.cartero === 'falta' ? '<b>Falta conectar la cuenta de la Revista.</b> Por ahora los correos salen desde la cuenta que ejecuta la app.' : '<b>El último correo no pudo salir desde la cuenta de la Revista</b> y se envió desde la cuenta que ejecuta la app. Detalle: ' + esc(D.cartero)) + '</div>';
     h += vNotif();
@@ -297,9 +319,10 @@
 
   document.addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b || b.closest('dialog')) return; var s = b.dataset, a = s.c && D && art(s.c), f = a && s.k && a.forms.filter(function (x) { return x.k === s.k; })[0];
-    if (b.id === 'act') { DET = {}; HIS = {}; cargar(true).catch(err); }
+    if (b.id === 'act') { DET = {}; HIS = {}; CAT = null; cargar(true).catch(err); }
     else if (s.vista === 'usar') { VIS = false; ss(''); guardar(T); ls('ens_c', D.yo.cod); barra(); pintar(); toast('Este dispositivo queda con el acceso de ' + D.yo.nombre + '.'); }
     else if (s.vista || (VIS && (b.id === 'salir' || s.salir))) finVista();
+    else if (s.cat) editarCat(s.cat);
     else if (s.notif) notif(s.notif).catch(err);
     else if (b.id === 'salir' || s.salir) { quitarNotif().then(function () { return api({ a: 'salir' }); }).catch(function () {}).then(function () { guardar(''); ingreso(); }); }
     else if (s.ir) { SEC = s.ir; pintar(); scrollTo(0, 0); }
