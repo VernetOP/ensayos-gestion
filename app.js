@@ -181,7 +181,7 @@
   }
 
   function vInicio() {
-    var h = '<div class="card perfil"><img src="logo-ensayos.jpg" alt="Revista ENSAYOS"><h2 style="margin-top:14px">' + esc(D.yo.nombre) + '</h2><div class="cargo">' + esc(D.yo.cargo) + '</div><div class="codigo">' + esc(D.yo.cod) + '</div><div><button class="btn" style="margin-top:16px" data-ir="catalogo">Catálogo de la revista</button></div></div>';
+    var h = '<div class="card perfil"><img src="logo-ensayos.jpg" alt="Revista ENSAYOS"><h2 style="margin-top:14px">' + esc(D.yo.nombre) + '</h2><div class="cargo">' + esc(D.yo.cargo) + '</div><div class="codigo">' + esc(D.yo.cod) + '</div><div><button class="btn" style="margin-top:16px" data-ir="catalogo">Catálogo de la revista</button></div><div><a href="https://ensayos.sociopsicodrama.com" target="_blank" rel="noopener" class="btn2" style="display:inline-block;text-decoration:none;font-weight:600;padding:10px 16px;border-radius:10px;margin-top:10px">Ir a la Revista ENSAYOS</a><div class="small muted" style="margin-top:6px">ensayos.sociopsicodrama.com</div></div></div>';
     if (D.prueba && D.yo.total) h += '<div class="aviso"><b>Modo de prueba.</b> Los avisos por correo llegan solo al Editor en Jefe.' + (D.yo.rol === 'JEFE' ? ' <button class="link" data-modo="0">Activar los avisos para todo el equipo</button>' : '') + '</div>';
     if (D.cartero) h += '<div class="aviso">' + (D.cartero === 'falta' ? '<b>Falta conectar la cuenta de la Revista.</b> Por ahora los correos salen desde la cuenta que ejecuta la app.' : '<b>El último correo no pudo salir desde la cuenta de la Revista</b> y se envió desde la cuenta que ejecuta la app. Detalle: ' + esc(D.cartero)) + '</div>';
     h += vNotif();
